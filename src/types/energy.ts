@@ -8,8 +8,16 @@ export interface EnergyMeter {
   lastUpdated: string;
 }
 
+/** A device on Home Assistant's energy dashboard. */
+export interface EnergyConsumer {
+  name: string;
+  /** Electricity consumed today, in kWh. */
+  usage: number;
+}
+
 export interface EnergyData {
   fetchedAt: string;
   meters: EnergyMeter[];
+  consumers: EnergyConsumer[];
   error?: string;
 }

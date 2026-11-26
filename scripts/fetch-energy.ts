@@ -42,22 +42,22 @@ async function ha<T>(baseUrl: string, token: string, apiPath: string): Promise<T
   return response.json() as Promise<T>;
 }
 
-/** Growth of each running total since midnight. A drop counts as a reset to zero. */
-async function costsToday(baseUrl: string, token: string, ids: string[]) {
+/**
+ * Growth of each running total since midnight, in the sensor's unit. A drop
+ * counts as a reset to zero.
+ */
+async function growthToday(baseUrl: string, token: string, ids: string[]) {
   const midnight = new Date();
   midnight.setHours(0, 0, 0, 0);
-  const query = new URLSearchParams({
-    filter_entity_id: ids.join(','),
-    minimal_response: '',
-    no_attributes: '',
-  });
-  const history = await ha<{ entity_id?: string; state: string }[][]>(
+  // minimal_response still includes attributes on each series' first state
+  const query = new URLSearchParams({ filter_entity_id: ids.join(','), minimal_response: '' });
+  const history = await ha<{ entity_id?: string; state: string; attributes?: Record<string, any> }[][]>(
     baseUrl,
     token,
     `history/period/${midnight.toISOString()}?${query}`,
   );
 
-  const costs = new Map<string, number>();
+  const growth = new Map<string, { value: number; unit: string }>();
   for (const series of history) {
     let total = 0;
     let previous: number | null = null;
@@ -67,10 +67,43 @@ async function costsToday(baseUrl: string, token: string, ids: string[]) {
       if (previous !== null) total += value >= previous ? value - previous : value;
       previous = value;
     }
-    costs.set(series[0].entity_id!, total);
+    growth.set(series[0].entity_id!, {
+      value: total,
+      unit: series[0].attributes?.unit_of_measurement ?? '',
+    });
   }
-  return costs;
+  return growth;
 }
+
+interface DeviceConsumption {
+  stat_consumption: string;
+  name?: string;
+  included_in_stat?: string;
+}
+
+/** The individual devices configured on Home Assistant's energy dashboard. */
+function energyDevices(baseUrl: string, token: string): Promise<DeviceConsumption[]> {
+  return new Promise((resolve, reject) => {
+    const ws = new WebSocket(`${baseUrl.replace(/^http/, 'ws')}/api/websocket`);
+    ws.onerror = () => reject(new Error('Home Assistant websocket failed'));
+    ws.onmessage = event => {
+      const message = JSON.parse(String(event.data));
+      if (message.type === 'auth_required') {
+        ws.send(JSON.stringify({ type: 'auth', access_token: token }));
+      } else if (message.type === 'auth_ok') {
+        ws.send(JSON.stringify({ id: 1, type: 'energy/get_prefs' }));
+      } else if (message.type === 'auth_invalid' || message.success === false) {
+        ws.close();
+        reject(new Error(`energy/get_prefs: ${JSON.stringify(message)}`));
+      } else if (message.id === 1) {
+        ws.close();
+        resolve(message.result.device_consumption);
+      }
+    };
+  });
+}
+
+const KWH_PER_UNIT: Record<string, number> = { Wh: 0.001, kWh: 1, MWh: 1000 };
 
 async function fetchEnergy() {
   try {
@@ -80,12 +113,17 @@ async function fetchEnergy() {
       throw new Error('Missing Home Assistant credentials in .env file (HA_BASE_URL, HA_TOKEN)');
     }
 
-    const costs = await costsToday(baseUrl, token, METERS.flatMap(m => m.costs));
+    // Devices nested in another device are already counted in its total
+    const devices = (await energyDevices(baseUrl, token)).filter(d => !d.included_in_stat);
+    const growth = await growthToday(baseUrl, token, [
+      ...METERS.flatMap(m => m.costs),
+      ...devices.map(d => d.stat_consumption),
+    ]);
 
     const meters: EnergyMeter[] = [];
     for (const meter of METERS) {
       const state = await ha<HomeAssistantState>(baseUrl, token, `states/${meter.usage}`);
-      const meterCosts = meter.costs.map(id => costs.get(id) ?? NaN);
+      const meterCosts = meter.costs.map(id => growth.get(id)?.value ?? NaN);
       const cost = meterCosts.reduce((sum, c) => sum + c, 0);
       meters.push({
         label: meter.label,
@@ -97,11 +135,21 @@ async function fetchEnergy() {
       console.log(`✓ ${meter.label}: ${state.state} ${state.attributes.unit_of_measurement}`);
     }
 
-    write({ fetchedAt: new Date().toISOString(), meters });
+    const consumers = devices
+      .map(device => {
+        const g = growth.get(device.stat_consumption);
+        return {
+          name: device.name ?? device.stat_consumption,
+          usage: g ? g.value * (KWH_PER_UNIT[g.unit] ?? NaN) : 0,
+        };
+      })
+      .filter(c => Number.isFinite(c.usage));
+
+    write({ fetchedAt: new Date().toISOString(), meters, consumers });
     console.log(`Data saved to ${outputPath}`);
   } catch (error) {
     console.error('Error fetching energy data:', (error as Error).message);
-    write({ fetchedAt: new Date().toISOString(), meters: [], error: (error as Error).message });
+    write({ fetchedAt: new Date().toISOString(), meters: [], consumers: [], error: (error as Error).message });
     process.exit(1);
   }
 }
