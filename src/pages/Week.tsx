@@ -81,9 +81,13 @@ export function Week() {
     const forecast = dailyForecast(day.toLocaleDateString('sv-SE'))
     const ForecastIcon = forecast && weatherIcon(forecast.weatherCode)
 
+    const today = isToday(day)
+
     return (
-      <div key={index} className="p-1.5">
-        <div className="flex items-center justify-between mb-1">
+      <div key={index}>
+        <div
+          className={`flex items-center justify-between px-1.5 py-1 ${today ? 'bg-black text-white' : ''}`}
+        >
           <span className="font-bold text-lg">
             {day.toLocaleDateString('en-US', { weekday: 'short', day: 'numeric' })}
           </span>
@@ -94,7 +98,7 @@ export function Week() {
             </span>
           )}
         </div>
-        <div>
+        <div className="px-1.5 pb-1.5">
           {events.length === 0 ? (
             <div className="text-gray-400 text-md" />
           ) : (
@@ -116,7 +120,7 @@ export function Week() {
 
   const renderNextWeekCell = () => {
     return (
-      <div className="px-2 py-1.5">
+      <div className="px-1.5 py-1">
         <div className="font-bold text-lg mb-1">Next Week</div>
         {nextWeekEvents.length === 0 ? (
           <div className="text-gray-400 text-sm">—</div>
@@ -137,19 +141,21 @@ export function Week() {
   }
 
   return (
-    // Weekdays on top; Saturday, Sunday and next week below
-    <div className="h-full w-full grid grid-cols-5 gap-px bg-grayx-400 py-2 pl-1 grid-rows-[auto_auto]">
-      {weekDays.map((day, index) => (
-        // Light grey rounds to white at 4 greys, so today gets an outline
-        <div
-          key={index}
-          className={isToday(day) ? 'bg-white rounded-2xl border-2 border-black' : 'bg-white'}
-        >
-          {renderDayCell(day, index)}
+    // Weekdays on top; Saturday, Sunday and next week below. The gaps show the
+    // grey background as grid lines.
+    <div className="h-full w-full py-2 pl-1">
+      <div className="h-full grid grid-cols-5 grid-rows-[auto_auto] gap-px bg-gray-400">
+        {weekDays.map((day, index) => (
+          <div
+            key={index}
+            className={isToday(day) ? 'bg-white border-2 border-black' : 'bg-white'}
+          >
+            {renderDayCell(day, index)}
+          </div>
+        ))}
+        <div className="bg-white col-span-3">
+          {renderNextWeekCell()}
         </div>
-      ))}
-      <div className="bg-white col-span-3">
-        {renderNextWeekCell()}
       </div>
     </div>
   )

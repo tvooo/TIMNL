@@ -1,14 +1,15 @@
-export interface EnergySensor {
-  state: string;
+export interface EnergyMeter {
+  label: string;
+  /** Consumed today. */
+  usage: number;
   unit: string;
-  friendlyName: string;
+  /** Cost of today's usage, in euros. */
+  cost: number | null;
   lastUpdated: string;
 }
 
 export interface EnergyData {
   fetchedAt: string;
-  sensors: {
-    [key: string]: EnergySensor;
-  };
+  meters: EnergyMeter[];
   error?: string;
 }
