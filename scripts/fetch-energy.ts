@@ -43,8 +43,9 @@ async function ha<T>(baseUrl: string, token: string, apiPath: string): Promise<T
 }
 
 /**
- * Growth of each running total since midnight, in the sensor's unit. A drop
- * counts as a reset to zero.
+ * Growth of each running total since midnight, in the sensor's unit. Like
+ * Home Assistant, only a drop of more than 10% counts as a reset to zero;
+ * smaller dips (meters glitching after being unavailable) are ignored.
  */
 async function growthToday(baseUrl: string, token: string, ids: string[]) {
   const midnight = new Date();
@@ -64,7 +65,11 @@ async function growthToday(baseUrl: string, token: string, ids: string[]) {
     for (const { state } of series) {
       const value = Number(state);
       if (state === '' || !Number.isFinite(value)) continue;
-      if (previous !== null) total += value >= previous ? value - previous : value;
+      if (previous !== null) {
+        if (value >= previous) total += value - previous;
+        else if (value < previous * 0.9) total += value;
+        else continue;
+      }
       previous = value;
     }
     growth.set(series[0].entity_id!, {
