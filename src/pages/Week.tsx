@@ -144,7 +144,7 @@ export function Week() {
     // Weekdays on top; Saturday, Sunday and next week below. The gaps show the
     // grey background as grid lines.
     <div className="h-full w-full py-2 pl-1">
-      <div className="h-full grid grid-cols-5 grid-rows-[auto_auto] gap-px bg-gray-400">
+      <div className="h-full grid grid-cols-5 grid-rows-[auto_auto] gap-px bg-gray-400 border-b border-gray-400">
         {weekDays.map((day, index) => (
           <div
             key={index}
