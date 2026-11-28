@@ -1,7 +1,8 @@
 // TRMNL "bring your own server" device API, run with Bun. Serves the
 // dashboard images render.sh publishes to $OUTPUT_DIR to devices running
 // TRMNL firmware. Each /api/display call advances to the next page, so the
-// device's button flips pages too. The reported battery level is saved to
+// device's button flips pages too. Each device gets a deep ghosting wipe on its
+// first request after a server start and then nightly. The reported battery level is saved to
 // data/battery.json, which the next render shows in the footer.
 //
 // No device authentication: it's LAN-only.
@@ -19,7 +20,21 @@ const DISCHARGE_CURVE = [
 ];
 const REFRESH_RATE = Number(process.env.TRMNL_REFRESH_RATE || 900);
 
+const WIPE_HOUR = Number(process.env.TRMNL_WIPE_HOUR || 3);
+
 const pageIndex = new Map<string, number>();
+const lastWipe = new Map<string, number>();
+
+// The panel shows our pages in 4-grey mode, whose refresh doesn't fully clear
+// the previous image, so ghosting builds up over the day
+function wipeDue(id: string): boolean {
+  const last = lastWipe.get(id);
+  if (last === undefined) return true;
+  const boundary = new Date();
+  if (boundary.getHours() < WIPE_HOUR) boundary.setDate(boundary.getDate() - 1);
+  boundary.setHours(WIPE_HOUR, 0, 0, 0);
+  return last < boundary.getTime();
+}
 
 function batteryPercent(voltage: number): number {
   if (voltage >= DISCHARGE_CURVE[0][0]) return 100;
@@ -84,6 +99,19 @@ async function display(req: Request, origin: string) {
   }
 
   await saveBattery(req.headers.get('Battery-Voltage'));
+
+  // A "screen_wiper" filename makes the firmware flash the panel black and white
+  // for 2-3 minutes, then request the next screen right away
+  if (wipeDue(id)) {
+    lastWipe.set(id, Date.now());
+    console.log(`[display] ${id} → screen wipe`);
+    return Response.json({
+      status: 0,
+      ...(await screen(origin, images[0])),
+      filename: `screen_wiper-${Math.floor(Date.now() / 1000)}`,
+      refresh_rate: REFRESH_RATE,
+    });
+  }
 
   const index = ((pageIndex.get(id) ?? -1) + 1) % images.length;
   pageIndex.set(id, index);

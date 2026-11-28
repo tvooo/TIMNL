@@ -13,7 +13,10 @@ timer and serves them to the TRMNL device with a small Bun server.
   `/api/display`, `/api/log`) on port 8092, run with Bun. Serves the
   images, advancing one page per device wake. Saves the device's battery
   level to `data/battery.json`, which the next render shows in the footer.
-  Refresh interval: `TRMNL_REFRESH_RATE` in the unit (seconds, default 900)
+  Refresh interval: `TRMNL_REFRESH_RATE` in the unit (seconds, default 900).
+  Against ghosting, each device gets a 2–3 minute black/white wipe on its
+  first request after the server starts and on its first request after
+  `TRMNL_WIPE_HOUR` each day (default 3). Needs firmware 1.8.14 or newer.
 
 ## Install
 
