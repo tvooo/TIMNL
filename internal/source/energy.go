@@ -3,6 +3,7 @@ package source
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"math"
@@ -165,22 +166,32 @@ func ha(ctx context.Context, c *config.HomeAssistant, path string, v any) error 
 		http.Header{"Authorization": {"Bearer " + c.Token}}, v)
 }
 
-func getJSON(ctx context.Context, url string, header http.Header, v any) error {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+// getJSON fetches JSON. Errors name the URL without its query, which can
+// be long.
+func getJSON(ctx context.Context, rawURL string, header http.Header, v any) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
 	if err != nil {
 		return err
 	}
 	for k, vs := range header {
 		req.Header[k] = vs
 	}
+	short := req.URL.Scheme + "://" + req.URL.Host + req.URL.Path
 	res, err := http.DefaultClient.Do(req)
 	if err != nil {
-		return err
+		var urlErr *url.Error
+		if errors.As(err, &urlErr) {
+			err = urlErr.Err
+		}
+		return fmt.Errorf("%s: %w", short, err)
 	}
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK {
 		body, _ := io.ReadAll(io.LimitReader(res.Body, 512))
-		return fmt.Errorf("%s %s: %s %s", req.Method, req.URL.Redacted(), res.Status, strings.TrimSpace(string(body)))
+		return fmt.Errorf("%s: %s %s", short, res.Status, strings.TrimSpace(string(body)))
 	}
-	return json.NewDecoder(res.Body).Decode(v)
+	if err := json.NewDecoder(res.Body).Decode(v); err != nil {
+		return fmt.Errorf("%s: %w", short, err)
+	}
+	return nil
 }
