@@ -83,11 +83,18 @@
         mode: "0644"
       notify: Restart timnl
 
+    - name: Check the secrets fit an env file
+      ansible.builtin.assert:
+        that: timnl_env.values() | map('string') | select('search', '\n') | list | length == 0
+        fail_msg: timnl_env values can't contain newlines
+      no_log: true
+
+    # Double-quoted, with the characters systemd treats specially escaped
     - name: Install the secrets
       ansible.builtin.copy:
         content: |
           {% for key, value in timnl_env.items() %}
-          {{ key }}={{ value }}
+          {{ key }}="{{ value | string | regex_replace('([\\"`$])', '\\\1') }}"
           {% endfor %}
         dest: /etc/timnl/env
         mode: "0600"

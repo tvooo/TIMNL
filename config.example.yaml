@@ -1,5 +1,6 @@
-# ${VAR} is replaced with the environment variable VAR, so secrets can live
-# in a systemd EnvironmentFile. Leave out a source's section to not fetch it.
+# ${VAR} in a string value is replaced with the environment variable VAR, so
+# secrets can live in a systemd EnvironmentFile. Leave out a source's
+# section to not fetch it.
 
 listen: ":8092"
 timezone: Europe/Amsterdam

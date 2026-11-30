@@ -4,6 +4,7 @@ package config
 import (
 	"bytes"
 	"fmt"
+	"io"
 	"os"
 	"regexp"
 	"time"
@@ -86,23 +87,43 @@ type Weather struct {
 
 var envRef = regexp.MustCompile(`\$\{(\w+)\}`)
 
-// Load reads the config file, replacing ${VAR} with environment variables.
+func expandEnv(n *yaml.Node, missing *[]string) {
+	if n.Kind == yaml.ScalarNode && envRef.MatchString(n.Value) {
+		n.Value = envRef.ReplaceAllStringFunc(n.Value, func(ref string) string {
+			name := envRef.FindStringSubmatch(ref)[1]
+			value, ok := os.LookupEnv(name)
+			if !ok {
+				*missing = append(*missing, name)
+			}
+			return value
+		})
+		// Whatever the value looks like, it stays a string
+		n.Tag, n.Style = "!!str", yaml.DoubleQuotedStyle
+	}
+	for _, child := range n.Content {
+		expandEnv(child, missing)
+	}
+}
+
+// Load reads the config file. ${VAR} in string values is replaced with the
+// environment variable VAR, after parsing, so any value is safe.
 func Load(path string) (*Config, error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
 	}
+	var doc yaml.Node
+	if err := yaml.Unmarshal(raw, &doc); err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
 	var missing []string
-	raw = envRef.ReplaceAllFunc(raw, func(ref []byte) []byte {
-		name := string(envRef.FindSubmatch(ref)[1])
-		value, ok := os.LookupEnv(name)
-		if !ok {
-			missing = append(missing, name)
-		}
-		return []byte(value)
-	})
+	expandEnv(&doc, &missing)
 	if len(missing) > 0 {
 		return nil, fmt.Errorf("%s: environment variables not set: %v", path, missing)
+	}
+	// Re-encoded to decode strictly; Node.Decode can't reject unknown keys
+	if raw, err = yaml.Marshal(&doc); err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 
 	c := Config{
@@ -116,7 +137,7 @@ func Load(path string) (*Config, error) {
 	c.TRMNL.WipeHour = 3
 	dec := yaml.NewDecoder(bytes.NewReader(raw))
 	dec.KnownFields(true)
-	if err := dec.Decode(&c); err != nil {
+	if err := dec.Decode(&c); err != nil && err != io.EOF {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 
