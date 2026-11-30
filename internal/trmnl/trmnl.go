@@ -30,20 +30,26 @@ type Battery struct {
 type Server struct {
 	Pages       []string
 	RefreshRate time.Duration
-	// Each device gets an anti-ghosting wipe on its first request after a
-	// server start and on its first request after this hour each day.
+	// Each device gets an anti-ghosting wipe on its first request after this
+	// hour each day.
 	WipeHour int
 	Location *time.Location
 	StateDir string
 	// Render returns the named page as a PNG for the panel.
 	Render func(ctx context.Context, page string) ([]byte, error)
 
-	mu        sync.Mutex
-	pageIndex map[string]int
-	lastWipe  map[string]time.Time
-	images    map[string][]byte
-	imageLog  []string
-	battery   *Battery
+	mu       sync.Mutex
+	devices  map[string]*device
+	images   map[string][]byte
+	imageLog []string
+	battery  *Battery
+}
+
+// device is where a device is in the rotation, saved so that restarts
+// neither reset it nor trigger a wipe.
+type device struct {
+	Page     int       `json:"page"`
+	LastWipe time.Time `json:"lastWipe"`
 }
 
 // The firmware fetches the image after the display call, so recent images
@@ -51,10 +57,10 @@ type Server struct {
 const keptImages = 16
 
 func (s *Server) Register(mux *http.ServeMux) {
-	s.pageIndex = map[string]int{}
-	s.lastWipe = map[string]time.Time{}
+	s.devices = map[string]*device{}
 	s.images = map[string][]byte{}
 	s.loadBattery()
+	s.loadDevices()
 
 	mux.HandleFunc("GET /api/setup", s.setup)
 	mux.HandleFunc("GET /api/display", s.display)
@@ -128,13 +134,11 @@ func (s *Server) display(w http.ResponseWriter, r *http.Request) {
 	}
 
 	s.mu.Lock()
-	index, ok := s.pageIndex[id]
-	if ok {
-		index = (index + 1) % len(s.Pages)
-	}
-	s.pageIndex[id] = index
+	d := s.device(id)
+	d.Page = (d.Page + 1) % len(s.Pages)
+	page := s.Pages[d.Page]
 	s.mu.Unlock()
-	page := s.Pages[index]
+	s.saveDevices()
 
 	url, name, err := s.screen(r, page)
 	if err != nil {
@@ -159,20 +163,34 @@ func (s *Server) fail(w http.ResponseWriter, id string, err error) {
 	http.Error(w, "rendering failed", http.StatusServiceUnavailable)
 }
 
+// device returns the state of a device, starting new ones so that their
+// first request shows the first page and isn't a wipe. Call with s.mu held.
+func (s *Server) device(id string) *device {
+	d, ok := s.devices[id]
+	if !ok {
+		d = &device{Page: len(s.Pages) - 1, LastWipe: time.Now()}
+		s.devices[id] = d
+	}
+	return d
+}
+
 func (s *Server) wipeDue(id string) bool {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	now := time.Now().In(s.Location)
 	boundary := time.Date(now.Year(), now.Month(), now.Day(), s.WipeHour, 0, 0, 0, s.Location)
 	if now.Before(boundary) {
 		boundary = boundary.AddDate(0, 0, -1)
 	}
-	last, ok := s.lastWipe[id]
-	if ok && !last.Before(boundary) {
-		return false
+	d := s.device(id)
+	due := d.LastWipe.Before(boundary)
+	if due {
+		d.LastWipe = now
 	}
-	s.lastWipe[id] = now
-	return true
+	s.mu.Unlock()
+	if due {
+		s.saveDevices()
+	}
+	return due
 }
 
 // screen renders page and returns its URL and filename. The firmware only
@@ -251,8 +269,6 @@ func batteryPercent(volts float64) int {
 	return 0
 }
 
-func (s *Server) batteryPath() string { return filepath.Join(s.StateDir, "battery.json") }
-
 func (s *Server) saveBattery(header string) {
 	volts, err := strconv.ParseFloat(header, 64)
 	if err != nil || volts <= 0 {
@@ -262,29 +278,74 @@ func (s *Server) saveBattery(header string) {
 	s.mu.Lock()
 	s.battery = b
 	s.mu.Unlock()
-	raw, _ := json.MarshalIndent(b, "", "  ")
-	if err := os.MkdirAll(s.StateDir, 0o755); err == nil {
-		err = os.WriteFile(s.batteryPath(), raw, 0o644)
-	}
-	if err != nil {
-		log.Printf("[battery] saving: %v", err)
-	}
+	s.save("battery.json", b)
 }
 
 func (s *Server) loadBattery() {
-	raw, err := os.ReadFile(s.batteryPath())
-	if errors.Is(err, os.ErrNotExist) {
-		return
-	}
 	var b Battery
+	if s.load("battery.json", &b) {
+		s.battery = &b
+	}
+}
+
+func (s *Server) saveDevices() {
+	s.mu.Lock()
+	devices := make(map[string]device, len(s.devices))
+	for id, d := range s.devices {
+		devices[id] = *d
+	}
+	s.mu.Unlock()
+	s.save("devices.json", devices)
+}
+
+func (s *Server) loadDevices() {
+	var devices map[string]*device
+	if s.load("devices.json", &devices) {
+		s.devices = devices
+	}
+}
+
+// save writes v to a file in the state dir, replacing it atomically.
+func (s *Server) save(name string, v any) {
+	raw, err := json.MarshalIndent(v, "", "  ")
 	if err == nil {
-		err = json.Unmarshal(raw, &b)
+		err = os.MkdirAll(s.StateDir, 0o755)
+	}
+	var f *os.File
+	if err == nil {
+		f, err = os.CreateTemp(s.StateDir, name+".*")
+	}
+	if err == nil {
+		_, err = f.Write(raw)
+		if cerr := f.Close(); err == nil {
+			err = cerr
+		}
+		if err == nil {
+			err = os.Rename(f.Name(), filepath.Join(s.StateDir, name))
+		}
+		if err != nil {
+			os.Remove(f.Name())
+		}
 	}
 	if err != nil {
-		log.Printf("[battery] ignoring saved state: %v", err)
-		return
+		log.Printf("[trmnl] saving %s: %v", name, err)
 	}
-	s.battery = &b
+}
+
+// load reads a file from the state dir into v, reporting whether it did.
+func (s *Server) load(name string, v any) bool {
+	raw, err := os.ReadFile(filepath.Join(s.StateDir, name))
+	if errors.Is(err, os.ErrNotExist) {
+		return false
+	}
+	if err == nil {
+		err = json.Unmarshal(raw, v)
+	}
+	if err != nil {
+		log.Printf("[trmnl] ignoring saved %s: %v", name, err)
+		return false
+	}
+	return true
 }
 
 func writeJSON(w http.ResponseWriter, v any) {

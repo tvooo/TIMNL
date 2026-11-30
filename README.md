@@ -42,5 +42,6 @@ the device's WiFi setup portal, set the server URL to `http://<server>:8092`.
 TRMNL's "bring your own server" API: `/api/setup`, `/api/display`,
 `/api/log`. No device authentication, so keep it on the LAN. The device's
 battery level shows in the footer. Against ghosting, each device gets a 2–3
-minute black-and-white wipe on its first request after a server start and
-after `wipe_hour` each day (firmware 1.8.14 or newer).
+minute black-and-white wipe on its first request after `wipe_hour` each day
+(firmware 1.8.14 or newer). Each device's place in the rotation survives
+restarts.
