@@ -1,0 +1,124 @@
+# Builds timnl at a pinned version on the control machine (needs git and
+# mise) and installs the binary. Next to this playbook: config.yaml and
+# timnl.service.
+#
+# Expects a host group "dashboard" and, e.g. in a vaulted group_vars file:
+#   timnl_env:
+#     CALDAV_URL: ...
+#     CALDAV_USERNAME: ...
+#     CALDAV_PASSWORD: ...
+#     HA_BASE_URL: ...
+#     HA_TOKEN: ...
+- name: Deploy TIMNL
+  hosts: dashboard
+  become: true
+
+  vars:
+    timnl_version: go-rewrite # branch, tag or commit
+    timnl_repo: git@github.com:tvooo/TIMNL.git
+
+  tasks:
+    - name: Build and install the binary
+      block:
+        - name: Create a build directory
+          ansible.builtin.tempfile:
+            state: directory
+            suffix: -timnl
+          register: build_dir
+          delegate_to: localhost
+          become: false
+          run_once: true
+
+        - name: Check out {{ timnl_version }}
+          ansible.builtin.git:
+            repo: "{{ timnl_repo }}"
+            version: "{{ timnl_version }}"
+            dest: "{{ build_dir.path }}"
+            depth: 1
+          delegate_to: localhost
+          become: false
+          run_once: true
+
+        - name: Build
+          ansible.builtin.command: mise exec -- make linux
+          args:
+            chdir: "{{ build_dir.path }}"
+          delegate_to: localhost
+          become: false
+          run_once: true
+          changed_when: false
+
+        - name: Install the binary
+          ansible.builtin.copy:
+            src: "{{ build_dir.path }}/bin/timnl-linux-amd64"
+            dest: /usr/local/bin/timnl
+            mode: "0755"
+          notify: Restart timnl
+
+      always:
+        - name: Remove the build directory
+          ansible.builtin.file:
+            path: "{{ build_dir.path }}"
+            state: absent
+          delegate_to: localhost
+          become: false
+          run_once: true
+          when: build_dir.path is defined
+
+    - name: Install Chromium
+      community.general.pacman:
+        name: chromium
+        state: present
+
+    - name: Create the config directory
+      ansible.builtin.file:
+        path: /etc/timnl
+        state: directory
+        mode: "0755"
+
+    - name: Install the config
+      ansible.builtin.copy:
+        src: config.yaml
+        dest: /etc/timnl/config.yaml
+        mode: "0644"
+      notify: Restart timnl
+
+    - name: Install the secrets
+      ansible.builtin.copy:
+        content: |
+          {% for key, value in timnl_env.items() %}
+          {{ key }}={{ value }}
+          {% endfor %}
+        dest: /etc/timnl/env
+        mode: "0600"
+      no_log: true
+      notify: Restart timnl
+
+    - name: Install the systemd unit
+      ansible.builtin.copy:
+        src: timnl.service
+        dest: /etc/systemd/system/timnl.service
+        mode: "0644"
+      notify: Restart timnl
+
+    - name: Stop the old render pipeline and Bun server
+      ansible.builtin.systemd_service:
+        name: "{{ item }}"
+        state: stopped
+        enabled: false
+      loop: [dashboard-render.timer, dashboard-render.service, dashboard-trmnl.service]
+      failed_when: false
+
+    - name: Enable timnl
+      ansible.builtin.systemd_service:
+        name: timnl
+        enabled: true
+        state: started
+        daemon_reload: true
+
+  handlers:
+    - name: Restart timnl
+      ansible.builtin.systemd_service:
+        name: timnl
+        state: restarted
+        daemon_reload: true

@@ -1,0 +1,51 @@
+# ${VAR} is replaced with the environment variable VAR, so secrets can live
+# in a systemd EnvironmentFile. Leave out a source's section to not fetch it.
+
+listen: ":8092"
+timezone: Europe/Amsterdam
+# Fetched data, kept across restarts
+state_dir: /var/lib/timnl
+chromium: /usr/bin/chromium
+# Device rotation, in order. Also available: test (calibration screen)
+pages: [agenda, week, energy]
+
+trmnl:
+  refresh_rate: 15m
+  # Anti-ghosting wipe on each device's first request after this hour
+  wipe_hour: 3
+
+calendar:
+  url: https://caldav.fastmail.com/dav/
+  username: you@example.com
+  password: ${CALDAV_PASSWORD}
+  # Combined, by display name; the first calendar if empty
+  calendars: [Family, Birthdays]
+  interval: 15m
+
+tasks:
+  url: https://caldav.example.com/
+  username: you@example.com
+  password: ${TASKS_PASSWORD}
+  # By display name; the first task list if empty
+  list: Family
+
+home_assistant:
+  url: http://homeassistant.local:8123
+  token: ${HA_TOKEN}
+  meters:
+    - label: Electricity
+      # Today's consumption
+      usage: sensor.energy_consumed_today
+      # Running cost totals, as on the energy dashboard
+      costs: [sensor.energy_consumed_tariff_1_cost, sensor.energy_consumed_tariff_2_cost]
+    - label: Gas
+      usage: sensor.gas_consumed_today
+      costs: [sensor.gas_consumed_cost]
+  # Breakdown of the Electricity meter, by running energy totals
+  consumers:
+    - {name: Fridge, sensor: sensor.fridge_energy}
+    - {name: Dishwasher, sensor: sensor.dishwasher_energy}
+
+weather:
+  latitude: 52.37
+  longitude: 4.90

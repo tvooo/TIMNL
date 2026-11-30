@@ -1,0 +1,145 @@
+package views
+
+import (
+	"strconv"
+
+	"github.com/tvooo/timnl/internal/source"
+)
+
+templ agenda(d Data) {
+	if !d.Calendar.OK && !d.Tasks.OK {
+		<div class="errors">
+			<div>
+				@text("Calendar Error: ", problem(d.Calendar))
+			</div>
+			<div>
+				@text("Tasks Error: ", problem(d.Tasks))
+			</div>
+		</div>
+	} else {
+		{{ a := d.agenda() }}
+		<div class="agenda">
+			<div class="agenda-main">
+				<div class="agenda-days">
+					if len(a.overdue) > 0 {
+						<div>
+							<h2 class="overdue">Overdue</h2>
+							<div class="stack">
+								for _, t := range a.overdue {
+									@task(t, true)
+								}
+							</div>
+						</div>
+					}
+					<div>
+						<h2>Today</h2>
+						if a.today.empty() {
+							<div class="agenda-nothing">
+								if len(a.past) > 0 {
+									@text("Nothing else today", " ☺️")
+								} else {
+									@text("Nothing scheduled for today", " ☺️")
+								}
+							</div>
+						} else {
+							@agendaDay(d, a.today)
+						}
+					</div>
+					if !a.tomorrow.empty() {
+						<div>
+							<h2>Tomorrow</h2>
+							@agendaDay(d, a.tomorrow)
+						</div>
+					}
+				</div>
+				if len(a.past) > 0 {
+					<div class="agenda-past">
+						<h2>Earlier today</h2>
+						for _, e := range a.past {
+							<div>
+								<span class="tabular">
+									@text(clock(d.local(e.Start)), "–", endTime(d.local(e.Start), d.local(e.End)))
+								</span>
+								<span>{ e.Title }</span>
+							</div>
+						}
+					</div>
+				}
+			</div>
+			<div class="hours">
+				for _, h := range d.upcomingHours(12) {
+					<div>
+						<span>{ h.Time[11:16] }</span>
+						@weatherIcon(h.WeatherCode, 20)
+						<span class="hour-temp">
+							@text(strconv.Itoa(round(h.Temperature)), "°")
+						</span>
+					</div>
+				}
+			</div>
+		</div>
+	}
+}
+
+templ agendaDay(d Data, day dayItems) {
+	<div class="stack">
+		if len(day.events) > 0 {
+			<div class="stack">
+				for _, e := range day.events {
+					@event(d, e)
+				}
+			</div>
+		}
+		if len(day.tasks) > 0 {
+			<div>
+				if len(day.events) > 0 {
+					<h3>Tasks</h3>
+				}
+				<div class="stack">
+					for _, t := range day.tasks {
+						@task(t, false)
+					}
+				</div>
+			</div>
+		}
+	</div>
+}
+
+templ event(d Data, e source.Event) {
+	<div class="item">
+		<div class="item-body">
+			<div class="event-title">
+				if !e.AllDay {
+					<div class="event-time">{ clock(d.local(e.Start)) }</div>
+				}
+				<div>{ e.Title }</div>
+			</div>
+			if !e.AllDay {
+				<div class="event-until">
+					@text("until ", endTime(d.local(e.Start), d.local(e.End)))
+				</div>
+			}
+			if e.Location != "" {
+				<div class="event-location">{ e.Location }</div>
+			}
+		</div>
+	</div>
+}
+
+templ task(t source.Task, overdue bool) {
+	<div class="item">
+		<div class="task-box">☐</div>
+		<div class="item-body">
+			if overdue {
+				<div class="task-title overdue">
+					@text(t.Title, " ⚠️")
+				</div>
+			} else {
+				<div class="task-title">{ t.Title }</div>
+			}
+			if t.Notes != "" {
+				<div class="task-notes">{ t.Notes }</div>
+			}
+		</div>
+	</div>
+}

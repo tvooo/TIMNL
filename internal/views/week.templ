@@ -1,0 +1,58 @@
+package views
+
+import "strconv"
+
+templ week(d Data) {
+	if !d.Calendar.OK {
+		<div class="errors">
+			<div>
+				@text("Error: ", problem(d.Calendar))
+			</div>
+		</div>
+	} else {
+		{{ w := d.week() }}
+		<div class="week">
+			<div class="week-grid">
+				for _, day := range w.days {
+					<div class={ "week-day", templ.KV("today", day.Equal(d.today())) }>
+						<div class="week-day-head">
+							<span class="week-date">{ strconv.Itoa(day.Day()) + " " + day.Format("Mon") }</span>
+							if f, ok := d.forecast(day); ok {
+								<span class="week-forecast with-icon">
+									@weatherIcon(f.WeatherCode, 16)
+									@text(strconv.Itoa(round(f.TemperatureMin)), "–", strconv.Itoa(round(f.TemperatureMax)), "°")
+								</span>
+							}
+						</div>
+						<div class="week-day-events">
+							for _, e := range w.events[day] {
+								<div>
+									// Inline, so no whitespace between the spans
+									if !e.AllDay {
+										<span class="week-time">{ clock(d.local(e.Start)) }</span><span class="week-title">{ e.Title }</span>
+									} else {
+										<span class="week-title">{ e.Title }</span>
+									}
+								</div>
+							}
+						</div>
+					</div>
+				}
+				<div class="next-week">
+					<h2>Next Week</h2>
+					if len(w.nextWeek) == 0 {
+						<div class="next-week-none">—</div>
+					} else {
+						<div class="next-week-events">
+							for _, e := range w.nextWeek {
+								<div>
+									<span>{ d.local(e.Start).Format("Mon") }</span>{ e.Title }
+								</div>
+							}
+						</div>
+					}
+				</div>
+			</div>
+		</div>
+	}
+}

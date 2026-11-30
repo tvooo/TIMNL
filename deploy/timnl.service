@@ -1,0 +1,17 @@
+[Unit]
+Description=TIMNL kitchen dashboard
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/local/bin/timnl -config /etc/timnl/config.yaml
+EnvironmentFile=/etc/timnl/env
+DynamicUser=yes
+StateDirectory=timnl
+# Chromium wants a writable home
+Environment=HOME=/var/lib/timnl
+PrivateTmp=yes
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

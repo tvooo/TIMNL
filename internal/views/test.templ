@@ -1,0 +1,107 @@
+package views
+
+import (
+	"fmt"
+	"strconv"
+)
+
+// Calibration screen: the panel's grey levels and how text lands on them at
+// different sizes, weights, colours and fractional pixel offsets.
+
+var (
+	testLevels  = []int{0, 85, 170, 255}
+	testGrays   = []string{"900", "700", "600", "500", "400", "300"}
+	testSizes   = []int{10, 12, 13, 14, 16, 18, 20}
+	testWeights = []int{300, 400, 500, 600, 700}
+	testOffsets = []float64{0, 0.25, 0.5, 0.75}
+)
+
+func num(x float64) string {
+	return strconv.FormatFloat(x, 'f', -1, 64)
+}
+
+func px(x float64) string {
+	return num(x) + "px"
+}
+
+func grey(v int) string {
+	return fmt.Sprintf("background: rgb(%d,%d,%d)", v, v, v)
+}
+
+templ testLabel(parts ...string) {
+	<div class="test-label">
+		@text(parts...)
+	</div>
+}
+
+templ test() {
+	<div class="test">
+		<div class="test-swatches">
+			for _, v := range testLevels {
+				<div>
+					<div class="test-level" style={ grey(v) }></div>
+					@testLabel(strconv.Itoa(v))
+				</div>
+			}
+			<div>
+				<div class="test-ramp">
+					for i := range 48 {
+						<div style={ grey(round(float64(i) / 47 * 255)) }></div>
+					}
+				</div>
+				@testLabel("0 → 255")
+			</div>
+			for _, g := range testGrays {
+				<div>
+					<div class={ "test-gray", "bg-gray-" + g }></div>
+					@testLabel(g)
+				</div>
+			}
+		</div>
+		<div class="test-weights">
+			<span></span>
+			for _, w := range testWeights {
+				@testLabel(strconv.Itoa(w))
+			}
+			for _, size := range testSizes {
+				@testLabel(strconv.Itoa(size), "px")
+				for _, w := range testWeights {
+					<div style={ fmt.Sprintf("font-size: %dpx; font-weight: %d", size, w) }>Ag 21:00 Bü</div>
+				}
+			}
+		</div>
+		<div class="test-colors">
+			@testLabel("14px")
+			<span>black</span>
+			for _, g := range testGrays {
+				<span class={ "text-gray-" + g }>
+					@text("gray-", g)
+				</span>
+			}
+		</div>
+		<div class="test-offsets">
+			<span></span>
+			for _, o := range testOffsets {
+				@testLabel("+", num(o), "px")
+			}
+			for _, size := range []int{12, 14, 16} {
+				@testLabel(strconv.Itoa(size), "px x")
+				for _, o := range testOffsets {
+					<div style={ fmt.Sprintf("font-size: %dpx; left: %s", size, px(o)) }>until 22:00 lll</div>
+				}
+			}
+			@testLabel("14px y")
+			for _, o := range testOffsets {
+				<div class="test-small" style={ "top: " + px(o) }>until 22:00 lll</div>
+			}
+			@testLabel("lines")
+			for _, o := range testOffsets {
+				<div class="test-lines" style={ "left: " + px(o) }>
+					for _, w := range []float64{0.5, 1, 1.5, 2} {
+						<div style={ "width: " + px(w) }></div>
+					}
+				</div>
+			}
+		</div>
+	</div>
+}

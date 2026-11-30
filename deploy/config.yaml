@@ -1,0 +1,38 @@
+listen: ":8092"
+timezone: Europe/Amsterdam
+state_dir: /var/lib/timnl
+chromium: /usr/bin/chromium
+pages: [agenda, week, energy]
+
+calendar:
+  url: ${CALDAV_URL}
+  username: ${CALDAV_USERNAME}
+  password: ${CALDAV_PASSWORD}
+  calendars: [Familie]
+
+
+home_assistant:
+  url: ${HA_BASE_URL}
+  token: ${HA_TOKEN}
+  meters:
+    - label: Electricity
+      usage: sensor.energy_consumed_today
+      costs: [sensor.energy_consumed_tariff_1_cost, sensor.energy_consumed_tariff_2_cost]
+    - label: Gas
+      usage: sensor.gas_consumed_today
+      costs: [sensor.slimmelezer_gas_consumed_cost]
+  consumers:
+    - {name: Central Ventilation, sensor: sensor.shellyplusplugs_64b7080c7724_switch_0_energy}
+    - {name: Dehumidifier (basement), sensor: sensor.dehumidifier_x_summation_delivered}
+    - {name: Washer/dryer, sensor: sensor.waschmaschine_summation_delivered}
+    - {name: Vacuum, sensor: sensor.vacuum_smart_plug_summation_delivered}
+    - {name: Sofa chargers etc, sensor: sensor.ikea_of_sweden_inspelning_smart_plug_summation_delivered_2}
+    - {name: Garden Office, sensor: sensor.garden_office_energy}
+    - {name: Fridge, sensor: sensor.fridge_summation_delivered}
+    - {name: Garden House airco, sensor: sensor.garden_house_airco_energy_kwh}
+    - {name: Server rack, sensor: sensor.server_rack_energy}
+    - {name: Dishwasher, sensor: sensor.dishwasher_plug_energy}
+
+weather:
+  latitude: 52.1015
+  longitude: 5.1236

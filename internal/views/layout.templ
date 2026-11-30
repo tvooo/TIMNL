@@ -1,0 +1,48 @@
+package views
+
+import "strconv"
+
+templ document(fullBleed bool, body templ.Component, d Data) {
+	<!DOCTYPE html>
+	<html lang="en">
+		<head>
+			<meta charset="UTF-8"/>
+			<title>TIMNL</title>
+			<link rel="icon" href="data:,"/>
+			<link rel="preload" href="/static/InterVariable.woff2" as="font" type="font/woff2" crossorigin/>
+			<link rel="stylesheet" href="/static/style.css"/>
+		</head>
+		<body>
+			<div class="frame">
+				<main>
+					<div class="page">
+						@body
+					</div>
+				</main>
+				if !fullBleed {
+					@footer(d)
+				}
+			</div>
+		</body>
+	</html>
+}
+
+templ footer(d Data) {
+	<footer>
+		if d.Weather.OK {
+			<span class="with-icon">
+				@weatherIcon(d.Weather.Value.Current.WeatherCode, 20)
+				@text(strconv.Itoa(round(d.Weather.Value.Current.Temperature)), "° ", weatherDescription(d.Weather.Value.Current.WeatherCode))
+			</span>
+		}
+		if d.BatteryPercent != nil {
+			<span class="with-icon">
+				@icon(batteryIcon(*d.BatteryPercent), 20)
+				@text(strconv.Itoa(*d.BatteryPercent), "%")
+			</span>
+		}
+		<span>
+			@text("Last updated: ", timestamp(d.Now))
+		</span>
+	</footer>
+}

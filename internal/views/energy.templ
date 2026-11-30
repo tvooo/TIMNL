@@ -1,0 +1,98 @@
+package views
+
+import "strconv"
+
+templ energy(d Data) {
+	if !d.Energy.OK || len(d.Energy.Value.Meters) == 0 {
+		<div class="no-data">
+			<div>
+				<h2>No energy data</h2>
+				<p>{ problem(d.Energy) }</p>
+			</div>
+		</div>
+	} else {
+		{{ e := d.Energy.Value }}
+		<div class="energy">
+			@ditherDefs()
+			<div class="meters">
+				for _, m := range e.Meters {
+					<div class="meter">
+						<div class="meter-head">
+							<h3>{ m.Label }</h3>
+							<span>
+								@text("Updated", " ", clock(d.local(m.LastUpdated)))
+							</span>
+						</div>
+						<div class="meter-reading">
+							<span class="meter-usage">{ usage(m.Usage) }</span>
+							<span class="meter-unit">{ m.Unit }</span>
+							if m.Cost != nil {
+								<span class="meter-cost">{ euros(*m.Cost) }</span>
+							}
+						</div>
+					</div>
+				}
+			</div>
+			if el, ok := electricity(e.Meters); ok && el.Usage > 0 && len(e.Consumers) > 0 {
+				@consumers(breakdown(e.Consumers, el.Usage))
+			}
+			if total, ok := totalCost(e.Meters); ok {
+				<div class="energy-total">
+					<span>Today</span>
+					<span class="energy-total-cost">{ euros(total) }</span>
+				</div>
+			}
+		</div>
+	}
+}
+
+templ ditherDefs() {
+	<svg width="0" height="0" class="dither-defs">
+		<defs>
+			for i, tile := range dithers {
+				<pattern id={ "dither-" + strconv.Itoa(i) } width={ strconv.Itoa(len(tile[0])) } height={ strconv.Itoa(len(tile)) } patternUnits="userSpaceOnUse">
+					<rect width={ strconv.Itoa(len(tile[0])) } height={ strconv.Itoa(len(tile)) } fill="white"></rect>
+					for y, row := range tile {
+						for x, px := range row {
+							if px == '#' {
+								<rect x={ strconv.Itoa(x) } y={ strconv.Itoa(y) } width="1" height="1"></rect>
+							}
+						}
+					}
+				</pattern>
+			}
+		</defs>
+	</svg>
+}
+
+templ consumers(parts []segment) {
+	<div class="breakdown">
+		<svg width="100%" height="40" shape-rendering="crispEdges">
+			for i, p := range parts {
+				<g>
+					<rect x={ percent(p.x) } width={ percent(p.width) } height="100%" fill={ p.fill }></rect>
+					if i > 0 {
+						<line x1={ percent(p.x) } x2={ percent(p.x) } y2="100%" stroke="black"></line>
+					}
+				</g>
+			}
+		</svg>
+		<div class="legend">
+			for _, p := range parts {
+				<div>
+					<svg width="16" height="16" shape-rendering="crispEdges">
+						<rect x="0.5" y="0.5" width="15" height="15" fill={ p.fill } stroke="black"></rect>
+					</svg>
+					<span class="legend-name">{ p.name }</span>
+					<span class="legend-usage">
+						@text(usage(p.usage), " kWh")
+					</span>
+				</div>
+			}
+		</div>
+	</div>
+}
+
+func percent(x float64) string {
+	return strconv.FormatFloat(x, 'f', -1, 64) + "%"
+}
