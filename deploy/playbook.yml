@@ -1,5 +1,5 @@
 # Builds timnl at a pinned version on the control machine (needs git and
-# mise) and installs the binary. Next to this playbook: config.yaml and
+# Go 1.21+, which fetches the version go.mod pins) and installs the binary. Next to this playbook: config.yaml and
 # timnl.service.
 #
 # Expects a host group "dashboard" and, e.g. in a vaulted group_vars file:
@@ -40,7 +40,7 @@
           run_once: true
 
         - name: Build
-          ansible.builtin.command: mise exec -- make linux
+          ansible.builtin.command: make linux
           args:
             chdir: "{{ build_dir.path }}"
           delegate_to: localhost
