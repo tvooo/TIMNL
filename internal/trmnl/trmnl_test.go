@@ -46,7 +46,7 @@ func display(t *testing.T, mux *http.ServeMux) string {
 	if err := json.NewDecoder(rec.Body).Decode(&res); err != nil {
 		t.Fatalf("%d %s", rec.Code, err)
 	}
-	if strings.HasPrefix(res.Filename, "screen_wiper-") {
+	if res.Filename == "screen_wiper.png" {
 		return "wipe"
 	}
 	return strings.Split(res.Filename, "-")[0]

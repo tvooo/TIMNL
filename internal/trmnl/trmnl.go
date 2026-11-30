@@ -113,8 +113,9 @@ func (s *Server) display(w http.ResponseWriter, r *http.Request) {
 	}
 	s.saveBattery(r.Header.Get("Battery-Voltage"))
 
-	// A "screen_wiper" filename makes the firmware flash the panel black
-	// and white for 2–3 minutes, then request the next screen right away.
+	// This filename makes the firmware (1.8.14+) flash the panel black and
+	// white for 2–3 minutes, then request the next screen right away. Before
+	// 1.8.19 it has to match exactly, so no timestamp in it.
 	// The panel shows our pages in 4-grey mode, whose refresh doesn't fully
 	// clear the previous image, so ghosting builds up over the day.
 	if s.wipeDue(id) {
@@ -127,7 +128,7 @@ func (s *Server) display(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, map[string]any{
 			"status":       0,
 			"image_url":    url,
-			"filename":     fmt.Sprintf("screen_wiper-%d", time.Now().Unix()),
+			"filename":     "screen_wiper.png",
 			"refresh_rate": int(s.RefreshRate.Seconds()),
 		})
 		return
@@ -145,7 +146,8 @@ func (s *Server) display(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, id, err)
 		return
 	}
-	log.Printf("[display] %s → %s (battery %s V, rssi %s)", id, page, r.Header.Get("Battery-Voltage"), r.Header.Get("RSSI"))
+	log.Printf("[display] %s → %s (fw %s, battery %s V, rssi %s)", id, page,
+		r.Header.Get("FW-Version"), r.Header.Get("Battery-Voltage"), r.Header.Get("RSSI"))
 	writeJSON(w, map[string]any{
 		"status":           0,
 		"image_url":        url,
